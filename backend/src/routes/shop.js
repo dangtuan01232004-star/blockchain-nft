@@ -91,12 +91,22 @@ router.post("/orders", async (req, res) => {
       return res.status(400).json({ error: "Số điện thoại không hợp lệ" });
     }
     // Thông tin cá nhân được MÃ HOÁ trước khi lưu
-    const order = await Order.create({
-      tokenId: String(tokenId),
-      productName: productName || "",
-      productCode: productCode || "",
-      ...protectBuyerFields({ buyerName, buyerPhone, buyerAddress, note: note || "" }),
-    });
+    let order;
+    try {
+      order = await Order.create({
+        tokenId: String(tokenId),
+        productName: productName || "",
+        productCode: productCode || "",
+        active: true,
+        ...protectBuyerFields({ buyerName, buyerPhone, buyerAddress, note: note || "" }),
+      });
+    } catch (e) {
+      // Chỉ mục duy nhất chặn đặt trùng: 2 người đặt cùng lúc thì người sau bị E11000
+      if (e && e.code === 11000) {
+        return res.status(409).json({ error: "Sản phẩm này vừa có người khác đặt trước." });
+      }
+      throw e;
+    }
     // Trả lại cho chính người mua thông tin họ vừa nhập (không đọc lại từ DB)
     res.status(201).json({
       _id: order._id,
@@ -214,6 +224,7 @@ router.post("/canary", requireAuth, requireAdmin, async (req, res) => {
     productName: productName || "",
     ...protectBuyerFields({ buyerName, buyerPhone, buyerAddress, note: note || "" }),
     isCanary: true,
+    active: false, // đơn bẫy không tham gia khóa chống đặt trùng
   });
   await securityEvent({
     type: "canary_created",
