@@ -47,7 +47,7 @@ function renderGrid(list) {
     card.innerHTML = `
       <div class="product-card-top">
         <span class="mono" style="font-size:0.8rem; color:var(--muted)">#${esc(p.tokenId)}</span>
-        <span class="pill">Số lượng: ${esc(p.quantity)}</span>
+        <span class="pill${p.sold ? " pill-sold" : ""}">${p.sold ? "Đã bán" : "Còn bán"}</span>
       </div>
       <div class="shop-product-image">
         ${imageURL
@@ -58,7 +58,9 @@ function renderGrid(list) {
       <p class="product-card-meta">${esc(p.productCode || "")}${p.manufacturer ? " · " + esc(p.manufacturer) : ""}</p>
       <div class="product-card-actions">
         <a class="btn btn-outline" href="${esc(window.getProductVerifyURL(p.tokenId))}" target="_blank" rel="noopener noreferrer" style="font-size:0.82rem; padding:8px 12px">🔍 Xác thực</a>
-        <button class="btn btn-primary buy-btn" data-token="${esc(p.tokenId)}" style="font-size:0.82rem; padding:8px 12px">🛒 Mua ngay</button>
+        ${p.sold
+          ? `<button class="btn btn-primary" disabled style="font-size:0.82rem; padding:8px 12px; opacity:0.55; cursor:not-allowed">Đã bán</button>`
+          : `<button class="btn btn-primary buy-btn" data-token="${esc(p.tokenId)}" style="font-size:0.82rem; padding:8px 12px">🛒 Mua ngay</button>`}
       </div>
     `;
     const image = card.querySelector(".shop-product-image img");

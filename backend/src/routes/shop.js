@@ -2,12 +2,45 @@ const express = require("express");
 const Order = require("../models/Order");
 const SearchLog = require("../models/SearchLog");
 const { listProductsFromBlockchain } = require("../services/productCatalog");
+const ProductClaim = require("../models/ProductClaim");
+const { getReadOnlyContract } = require("../services/blockchain");
 const { listProducts } = require("../services/cache");
 const { requireAuth, requireApproved, requireAdmin } = require("../middleware/auth");
 const { protectBuyerFields, maskedView, revealOrder } = require("../services/orderPrivacy");
 const { securityEvent } = require("../services/alerts");
 
 const router = express.Router();
+
+/**
+ * Gắn cờ `sold` cho từng sản phẩm: TRUE khi sản phẩm đã có người mua, tức là
+ * đã có đơn hàng còn hiệu lực (Order.active) HOẶC đã có người kích hoạt mã cào
+ * (ProductClaim.claimedAt). Trang cửa hàng dùng cờ này để đổi nhãn sang
+ * "Đã bán" và khoá nút mua, tránh người sau đặt trùng.
+ *
+ * Nếu MongoDB gặp sự cố, trả về sold=false để cửa hàng vẫn hiển thị được —
+ * đúng nguyên tắc trang vẫn chạy khi lớp hỗ trợ trục trặc.
+ */
+async function withSoldStatus(products) {
+  const ids = products.map((p) => String(p.tokenId));
+  if (ids.length === 0) return products;
+  try {
+    let contractAddr = "";
+    try {
+      contractAddr = String(getReadOnlyContract().target || "").toLowerCase();
+    } catch {}
+    const claimFilter = { tokenId: { $in: ids }, claimedAt: { $ne: null } };
+    if (contractAddr) claimFilter.contract = contractAddr;
+    const [orders, claims] = await Promise.all([
+      Order.find({ tokenId: { $in: ids }, active: true }).select("tokenId").lean(),
+      ProductClaim.find(claimFilter).select("tokenId").lean(),
+    ]);
+    const sold = new Set([...orders, ...claims].map((d) => String(d.tokenId)));
+    return products.map((p) => ({ ...p, sold: sold.has(String(p.tokenId)) }));
+  } catch (err) {
+    console.error("Không xác định được sản phẩm đã bán, tạm coi là còn bán:", err.message);
+    return products.map((p) => ({ ...p, sold: false }));
+  }
+}
 
 /**
  * GET /api/shop/products
@@ -18,7 +51,7 @@ const router = express.Router();
 router.get("/products", async (req, res) => {
   try {
     const products = await listProductsFromBlockchain();
-    res.json(products.map((p) => ({ ...p, quantity: 1 })));
+    res.json(await withSoldStatus(products));
   } catch (err) {
     console.error("Không tải được danh sách sản phẩm cho cửa hàng:", err);
     res.status(500).json({ error: err.message || "Không tải được danh sách sản phẩm" });
@@ -55,7 +88,7 @@ router.get("/search", async (req, res) => {
     );
   }
 
-  res.json(results.map((p) => ({ ...p, quantity: 1 })));
+  res.json(await withSoldStatus(results));
 });
 
 /**
