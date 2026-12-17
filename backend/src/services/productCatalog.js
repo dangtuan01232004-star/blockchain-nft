@@ -9,10 +9,11 @@ let cachedCatalog;
 let pendingCatalog;
 
 async function getProductFromChain(contract, tokenId, cachedProduct) {
-  const [tokenURI, onChainProductCode, history] = await Promise.all([
+  const [tokenURI, onChainProductCode, history, owner] = await Promise.all([
     contract.tokenURI(tokenId),
     contract.productCode(tokenId),
     contract.getHistory(tokenId),
+    contract.ownerOf(tokenId),
   ]);
   const metadata = await getMetadataByTokenURI(tokenURI);
   const firstStep = history[0];
@@ -28,6 +29,9 @@ async function getProductFromChain(contract, tokenId, cachedProduct) {
     batch: metadata?.batch || cachedProduct?.batch || "",
     tokenURI,
     mintedBy: String(firstStep?.actor || firstStep?.[0] || cachedProduct?.mintedBy || "").toLowerCase(),
+    // Chủ sở hữu HIỆN TẠI (cập nhật theo mỗi lần chuyển giao) — dùng để biết
+    // ai đang giữ sản phẩm, phục vụ lọc đơn hàng cho đúng người cần xử lý.
+    owner: String(owner || "").toLowerCase(),
     mintedAt,
     qrCodeUrl: `/api/products/${tokenId}/qr`,
     verifyUrl: getProductVerifyURL(tokenId),

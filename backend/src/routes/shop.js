@@ -127,11 +127,25 @@ router.post("/orders", async (req, res) => {
   }
 });
 
-function getIssuedTokenIds(walletAddress) {
+// Token mà tài khoản này được phép xem đơn: sản phẩm ví ĐANG GIỮ (chủ sở hữu
+// hiện tại) HOẶC đã phát hành. Lấy chủ sở hữu hiện tại từ blockchain (danh mục
+// có cache 60s) để nhà phân phối nhận hàng qua chuyển giao cũng thấy đơn.
+async function getIssuedTokenIds(walletAddress) {
   if (!walletAddress) return [];
   const wallet = walletAddress.toLowerCase();
-  return listProducts()
-    .filter((product) => String(product.mintedBy || "").toLowerCase() === wallet)
+  let products = [];
+  try {
+    products = await listProductsFromBlockchain();
+  } catch (err) {
+    console.error("Không tải được danh mục để lọc đơn, tạm dùng cache:", err.message);
+    products = listProducts();
+  }
+  return products
+    .filter(
+      (product) =>
+        String(product.owner || "").toLowerCase() === wallet ||
+        String(product.mintedBy || "").toLowerCase() === wallet
+    )
     .map((product) => String(product.tokenId));
 }
 
